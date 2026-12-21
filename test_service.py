@@ -23,7 +23,11 @@ import store
 
 
 @pytest.mark.parametrize("replay", [False, True])
-def test_flow(monkeypatch, replay, tmp_path):
+@pytest.mark.parametrize("provider", ["Claude", "ChatGPT"])
+def test_flow(monkeypatch, replay, tmp_path, provider):
+    import panel
+
+    panel.attempts.clear()
     monkeypatch.setenv("DATABASE", str(tmp_path / "flow.sqlite"))
     store.init()
     with TestClient(server.app, base_url=store.base) as c:
@@ -59,15 +63,35 @@ def test_flow(monkeypatch, replay, tmp_path):
                 port="465",
                 sent_folder="",
             )
+            if name == "first":
+                assert re.search(r'name=account value="[^"]+" checked', resp.text)
             assert "18 správ" in resp.text and "private" not in resp.text
-        post("profile", name="Invalid", account="bob")
+        missing = post("profile", name="Tyron Test", delivery="direct")
+        assert "Vyberte aspoň jednu schránku" in missing.text
+        assert (
+            'value="Tyron Test"' in missing.text
+            and "value=direct checked" in missing.text
+        )
+        assert (
+            "Vybraná schránka nie je dostupná"
+            in post("profile", name="Invalid", account="bob").text
+        )
         post("profile", name="Reader", account=store.accounts("alice")[0]["id"])
         with store.db() as db:
             profiles = db.execute("SELECT id FROM profiles").fetchall()
             assert len(profiles) == 1
             pid = profiles[0][0]
         assert c.post("/mcp").status_code == 401
-        uri = "https://chatgpt.com/connector_platform_oauth_redirect"
+        html = c.get("/").text
+        assert (
+            "https://chatgpt.com/plugins" in html
+            and "https://claude.ai/customize/connectors" in html
+        )
+        uri = (
+            "https://claude.ai/api/mcp/auth_callback"
+            if provider == "Claude"
+            else "https://chatgpt.com/connector_platform_oauth_redirect"
+        )
         reg = c.post(
             "/register",
             json=dict(
@@ -96,7 +120,7 @@ def test_flow(monkeypatch, replay, tmp_path):
                 state="abc",
             ),
         )
-        assert "Povoliť prístup" in page.text, page.text[:300]
+        assert f"Povoliť prístup pre {provider}?" in page.text, page.text[:300]
         pending = re.search('name=request value="([^"]+)', page.text)[1]
         redirect = post("approve", id=pid, request=pending)
         code = parse_qs(urlparse(redirect.headers["location"]).query)["code"][0]

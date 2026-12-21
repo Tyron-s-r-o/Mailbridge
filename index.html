@@ -14,6 +14,8 @@ button{background:#205cc9;color:white;font-weight:600;cursor:pointer;border:none
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0 20px}
 small,p{color:#546580}small{display:block;font-size:14px}b,code{overflow-wrap:anywhere}code{user-select:all;color:#1859ae}
 .badge{color:#007354;background:#def6ec;padding:4px 9px;border-radius:6px;font-size:13px}.login{max-width:420px;margin:9vh auto}
+.connect{display:inline-block;background:#205cc9;color:white;font-weight:600;padding:10px 14px;border-radius:8px;text-decoration:none}
+.connect:hover{background:#15479f}
 </style>
 {% macro fields(action,id='') %}<input type=hidden name=csrf value="{{csrf}}"><input type=hidden name=action value="{{action}}"><input type=hidden name=id value="{{id}}">{% endmacro %}
 <header><nav><strong><svg width="29" height="24" viewBox="0 0 29 24" fill="none" stroke="#7ee8cb" stroke-width="2.5"><rect x="2" y="3" width="25" height="18" rx="4"/><path d="M3 5L14.5 14L26 5"/></svg>Mailbridge</strong>
@@ -53,7 +55,7 @@ small,p{color:#546580}small{display:block;font-size:14px}b,code{overflow-wrap:an
 <label>Šesťmiestny kód<input name=otp inputmode=numeric autocomplete=one-time-code pattern="[0-9]{6}" required></label>
 <button>Aktivovať MFA</button> <a href="/">Zrušiť</a></form></section>
 {% endif %}
-{% if pending %}<section><h1>Povoliť prístup pre ChatGPT?</h1><p>Vyberte profil iba ak ste pripojenie spustili vy. Obsah vyžiadaných správ sa prenesie do ChatGPT.</p>
+{% if pending %}<section><h1>Povoliť prístup pre {{provider}}?</h1><p>Vyberte profil iba ak ste pripojenie spustili vy. Aplikácia {{provider}} získa prístup k vyžiadaným správam.</p>
 {% for p in profiles if p.scope %}<form method=post>{{fields('approve',p.id)}}<input type=hidden name=request value="{{pending}}"><button>Povoliť · {{p.name}}</button> {{p.scope}} · {{p.rights}}</form><br>{% else %}<p>Najprv pridajte schránku a vytvorte profil nižšie.</p>{% endfor %}
 <form method=post>{{fields('cancel')}}<button class=quiet>Zamietnuť</button></form></section>{% endif %}
 {% if notice %}<section role=status>{{notice}}</section>{% endif %}
@@ -81,18 +83,37 @@ small,p{color:#546580}small{display:block;font-size:14px}b,code{overflow-wrap:an
 <label>Priečinok na uloženie kópie odoslaných správ (voliteľné)<input name=sent_folder placeholder="Sent"></label>
 <p>Overíme prihlásenie na oba servery bez odoslania správy. Po uložení bude schránka dostupná aj profilom so všetkými účtami.</p><button>Overiť a pridať</button></form></details>
 <h1>MCP pripojenia</h1>
-{% if profiles %}<section>V ChatGPT pridajte MCP s OAuth a pri prihlásení vyberte profil.<p><code>{{endpoint}}</code></p></section>{% endif %}
+{% if profiles %}<section>
+<b>Pripojiť Mailbridge</b>
+<p>Kliknutím skopírujete adresu MCP a otvoríte nastavenia v novej karte.</p>
+<code id="endpoint">{{endpoint}}</code><small id="copy-status" role="status"></small>
+<div class=grid>
+<div><p><a class=connect href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">Otvoriť ChatGPT</a></p>
+<small>Vyberte + → Add custom MCP server. Zadajte Mailbridge, vložte adresu a vyberte OAuth.</small></div>
+<div><p><a class=connect href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">Otvoriť Claude</a></p>
+<small>Vyberte + Add → Add custom connector. Vložte adresu, vyberte OAuth a Automatic registration (DCR).</small></div>
+</div><p>Pri prihlásení v Mailbridge vyberte profil a potvrďte prístup.</p>
+</section>
+<script>document.querySelectorAll('.connect').forEach(link => {
+  link.addEventListener('click', () => {
+    const status = document.getElementById('copy-status');
+    status.textContent = 'Skopírujte adresu MCP ručne.';
+    navigator.clipboard?.writeText(document.getElementById('endpoint').textContent)
+      .then(() => { status.textContent = 'Adresa MCP je v schránke.'; })
+      .catch(() => {});
+  });
+});</script>{% endif %}
 {% for p in profiles %}<section class=row><div><b>{{p.name}}</b><small>{{p.scope or 'Bez schránok'}}</small></div><span>{{p.rights}}</span>
 <form method=post>{{fields('revoke',p.id)}}<button class=danger>Zrušiť prístup</button></form></section>{% endfor %}
-{% if rows %}<details {% if not profiles %}open{% endif %}><summary>+ Vytvoriť MCP profil</summary><form method=post>{{fields('profile')}}
-<label>Názov profilu<input name=name required maxlength=60 placeholder="Napr. Objednávky"></label>
-<label><input type=checkbox name=all> Všetky súčasné aj budúce schránky</label><small>Alebo vyberte konkrétne schránky</small>
-{% for r in rows %}<label><input type=checkbox name=account value="{{r.id}}"> {{r.address}}</label>{% endfor %}
-<hr><label><input type=checkbox name=seen> Povoliť označovanie správ</label>
+{% if rows %}<details {% if not profiles or profile_form %}open{% endif %}><summary>+ Vytvoriť MCP profil</summary><form method=post>{{fields('profile')}}
+<label>Názov profilu<input name=name value="{{profile_form.get('name','') if profile_form else ''}}" required maxlength=60 placeholder="Napr. Objednávky"></label>
+<label><input type=checkbox name=all {% if profile_form and profile_form.get("all") %}checked{% endif %}> Všetky súčasné aj budúce schránky</label><small>Alebo vyberte konkrétne schránky</small>
+{% for r in rows %}<label><input type=checkbox name=account value="{{r.id}}" {% if (not profile_form and rows|length == 1) or (profile_form and r.id in profile_form.getlist("account")) %}checked{% endif %}> {{r.address}}</label>{% endfor %}
+<hr><label><input type=checkbox name=seen {% if profile_form and profile_form.get("seen") %}checked{% endif %}> Povoliť označovanie správ</label>
 <fieldset><legend>Odosielanie správ a odpovedí</legend>
-<label><input type=radio name=delivery value=off checked> Nepovoliť odosielanie</label>
-<label><input type=radio name=delivery value=draft> Návrhy s potvrdením v Mailbridge</label>
-<label><input type=radio name=delivery value=direct> Priame odosielanie bez potvrdenia v Mailbridge</label>
+<label><input type=radio name=delivery value=off {% if not profile_form or profile_form.get("delivery") not in ("draft","direct") %}checked{% endif %}> Nepovoliť odosielanie</label>
+<label><input type=radio name=delivery value=draft {% if profile_form and profile_form.get("delivery") == "draft" %}checked{% endif %}> Návrhy s potvrdením v Mailbridge</label>
+<label><input type=radio name=delivery value=direct {% if profile_form and profile_form.get("delivery") == "direct" %}checked{% endif %}> Priame odosielanie bez potvrdenia v Mailbridge</label>
 <small>Pri priamom odosielaní môže MCP okamžite odoslať správu ľubovoľnému príjemcovi z každej povolenej schránky.</small>
 </fieldset><br><button>Vytvoriť profil</button></form></details>{% endif %}
 <h1>Bezpečnosť</h1>

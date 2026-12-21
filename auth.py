@@ -88,6 +88,9 @@ def rotation(token, client, consume=False):
         return row["family"]
 
 
+CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback"
+
+
 class Pending(AuthorizationParams):
     client_id: str
 
@@ -108,7 +111,7 @@ class MailAuth(OAuthProvider):
 
     async def register_client(self, client_info):
         for url in client_info.redirect_uris:
-            if not re.fullmatch(
+            if str(url) != CLAUDE_CALLBACK and not re.fullmatch(
                 r"https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[\w-]+)",
                 str(url),
             ):

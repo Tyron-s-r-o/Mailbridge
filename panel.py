@@ -59,9 +59,9 @@ async def throttle(request, call_next):
 dummy = s.hasher.hash(s.uid())
 hosts = [h.strip().lower() for h in os.environ["MAIL_HOSTS"].split(",") if h.strip()]
 headers = {
-    "Cache-Control": "no-store",
+    "Cache-Control": "no-store, no-transform",
     "Referrer-Policy": "strict-origin",
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'sha256-AKXAz62d6SoDe96O9bhjh5NHFox3NNGH6vg04bUEwgU='; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'",
     "X-Content-Type-Options": "nosniff",
 }
 
@@ -79,6 +79,10 @@ def verify(config):
         mail.account.reset(handle)
 
 
+class ProfileError(ValueError):
+    pass
+
+
 def update(login, form):
     action = form["action"]
     key = form.get("id")
@@ -88,18 +92,20 @@ def update(login, form):
         elif action == "revoke":
             c.execute("DELETE FROM profiles WHERE id=? AND owner=?", (key, login))
         elif action == "profile":
-            name = form["name"].strip()
+            name = form.get("name", "").strip()
             ids = form.getlist("account")
-            if (
-                not name
-                or len(name) > 60
-                or not set(ids) <= {r["id"] for r in s.accounts(login)}
-            ):
-                raise ValueError()
+            if not name or len(name) > 60:
+                raise ProfileError("Zadajte názov profilu s dĺžkou 1 až 60 znakov.")
             if form.get("all"):
                 ids = "*"
-            if not ids:
-                raise ValueError()
+            elif not ids:
+                raise ProfileError("Vyberte aspoň jednu schránku pre MCP profil.")
+            elif not set(ids) <= {r["id"] for r in s.accounts(login)}:
+                raise ProfileError(
+                    "Vybraná schránka nie je dostupná. Vyberte ju znova."
+                )
+            if form.get("delivery", "off") not in ("off", "draft", "direct"):
+                raise ProfileError("Vyberte režim odosielania.")
             c.execute(
                 "INSERT INTO profiles VALUES(?,?,?,?,?)",
                 (
@@ -172,6 +178,7 @@ async def panel(request):
         session["pending"] = pending
         return redirect()
     csrf = session.setdefault("csrf", s.uid())
+    profile_form = None
     enrollment = None
     error = None
     registration = os.getenv("ALLOW_REGISTRATION", "false").lower() == "true"
@@ -298,13 +305,21 @@ async def panel(request):
             try:
                 if action not in ("profile", "add", "refresh", "remove", "revoke"):
                     return PlainTextResponse("Invalid action", 400, headers=headers)
+                if action == "profile":
+                    profile_form = form
                 with security.record(who["login"], action):
                     await run_in_threadpool(update, who["login"], form)
                 return redirect()
+            except ProfileError as exc:
+                error = str(exc)
             except sqlite3.IntegrityError:
                 error = "Táto adresa alebo názov už existuje."
             except Exception:
-                error = "Skontrolujte údaje, priečinok odoslanej pošty a dostupnosť IMAP aj SMTP."
+                error = (
+                    "MCP profil sa nepodarilo uložiť."
+                    if action == "profile"
+                    else "Skontrolujte údaje, priečinok odoslanej pošty a dostupnosť IMAP aj SMTP."
+                )
     rows, profiles = [], []
     if who:
         rows = s.accounts(who["login"])
@@ -329,6 +344,11 @@ async def panel(request):
                         ][p["writable"]],
                     )
                 )
+    pending_key = session.get("pending")
+    grant = auth.get("pending", pending_key, auth.Pending) if pending_key else None
+    if pending_key and not grant:
+        session.pop("pending", None)
+        error = "Žiadosť vypršala. Spustite pripojenie znova."
     return templates.TemplateResponse(
         request,
         "index.html",
@@ -336,6 +356,7 @@ async def panel(request):
             csrf=csrf,
             who=who,
             enrollment=enrollment,
+            profile_form=profile_form,
             mfa=security.enabled(who["login"]) if who else False,
             history=security.history(who["login"]) if who else [],
             drafts=safeguards.pending(who["login"]) if who else [],
@@ -346,6 +367,9 @@ async def panel(request):
             rows=rows,
             profiles=profiles,
             pending=session.get("pending"),
+            provider="Claude"
+            if grant and str(grant.redirect_uri) == auth.CLAUDE_CALLBACK
+            else "ChatGPT",
             hosts=hosts,
             endpoint=s.base + "/mcp",
         ),
