@@ -21,7 +21,7 @@ Public signup is disabled by default. To enable it set ALLOW_REGISTRATION=true a
 ## Connect
 
 1. Sign in at PUBLIC_URL. Add a mailbox. Connection checks authenticate against both servers without sending mail. Refresh updates the INBOX counters. Set the optional sent folder only if SMTP does not archive automatically.
-2. Create a named profile for selected accounts or all current and future accounts. Marking and drafting are separate, opt-in permissions. Confirm each outgoing message in the panel within ten minutes. Removing then adding a mailbox creates a new ID, so recreate any specific profiles for it.
+2. Create a named profile for selected accounts or all current and future accounts. Marking and drafting are separate, opt-in permissions. Draft mode requires confirmation within ten minutes. Direct mode sends immediately without a Mailbridge prompt, including replies. Removing then adding a mailbox creates a new ID, so recreate any specific profiles for it.
 3. Add a custom MCP app in ChatGPT using PUBLIC_URL/mcp with OAuth and dynamic client registration. Sign in and approve the intended profile. The endpoint is shared, the authorization grants access to one profile. Revoke a profile to invalidate all its grants.
 4. Test listing accounts and searching with a disposable mailbox first. Keep write confirmations enabled in ChatGPT. See SECURITY.md for quotas and proxy configuration.
 

@@ -7,7 +7,7 @@ header{background:#142443;color:white}nav,.row{display:flex;align-items:center;j
 strong{font-size:19px;letter-spacing:-.6px}svg{vertical-align:middle;margin-right:8px}h1{font-size:30px;letter-spacing:-1px;margin:24px 0 16px}
 section,details{background:white;border:1px solid #dfe4ed;padding:22px;border-radius:14px;margin:12px 0}summary{cursor:pointer;color:#1955b8;font-weight:650}
 input,select,button{padding:10px 14px;border:1px solid #cbd4e4;border-radius:8px;font:inherit;background:white;color:inherit}
-input:not([type=checkbox]),select{display:block;width:100%;height:calc(1.5em + 22px);margin-top:5px}
+input:not([type=checkbox]):not([type=radio]),select{display:block;width:100%;height:calc(1.5em + 22px);margin-top:5px}
 select{-webkit-appearance:none;appearance:none;padding-right:34px;background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 14 8'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%2319253e' stroke-width='1.8'/%3E%3C/svg%3E") no-repeat right 12px center}
 label{display:block;margin:12px 0;font-weight:500}
 button{background:#205cc9;color:white;font-weight:600;cursor:pointer;border:none}button:hover{filter:brightness(.88)}.quiet{background:#edf2fa;color:#264574}.danger{background:#fff1ef;color:#a03124}
@@ -88,7 +88,13 @@ small,p{color:#546580}small{display:block;font-size:14px}b,code{overflow-wrap:an
 <label>Názov profilu<input name=name required maxlength=60 placeholder="Napr. Objednávky"></label>
 <label><input type=checkbox name=all> Všetky súčasné aj budúce schránky</label><small>Alebo vyberte konkrétne schránky</small>
 {% for r in rows %}<label><input type=checkbox name=account value="{{r.id}}"> {{r.address}}</label>{% endfor %}
-<hr><label><input type=checkbox name=seen> Povoliť označovanie správ</label><label><input type=checkbox name=send> Povoliť návrhy e-mailov. Odoslanie vždy potvrdíte tu.</label><button>Vytvoriť profil</button></form></details>{% endif %}
+<hr><label><input type=checkbox name=seen> Povoliť označovanie správ</label>
+<fieldset><legend>Odosielanie správ a odpovedí</legend>
+<label><input type=radio name=delivery value=off checked> Nepovoliť odosielanie</label>
+<label><input type=radio name=delivery value=draft> Návrhy s potvrdením v Mailbridge</label>
+<label><input type=radio name=delivery value=direct> Priame odosielanie bez potvrdenia v Mailbridge</label>
+<small>Pri priamom odosielaní môže MCP okamžite odoslať správu ľubovoľnému príjemcovi z každej povolenej schránky.</small>
+</fieldset><br><button>Vytvoriť profil</button></form></details>{% endif %}
 <h1>Bezpečnosť</h1>
 <details><summary>Dvojfaktorové overenie · {{'zapnuté' if mfa else 'vypnuté'}}</summary>
 <p>Pri zmene sa odhlásia ostatné webové relácie. Pri strate telefónu kontaktujte správcu.</p>
@@ -98,7 +104,7 @@ small,p{color:#546580}small{display:block;font-size:14px}b,code{overflow-wrap:an
 <button>{{'Vypnúť MFA' if mfa else 'Zobraziť QR kód'}}</button></form></details>
 <details><summary>História aktivity</summary>
 <p>Posledných 50 udalostí za 30 dní · čas UTC</p>
-{% set labels={'register':'Registrácia','login':'Prihlásenie','logout':'Odhlásenie','add':'Pridanie schránky','refresh':'Kontrola schránky','remove':'Odpojenie schránky','profile':'Vytvorenie profilu','revoke':'Zrušenie profilu','oauth_approve':'Povolenie prístupu','mark_read':'Zmena stavu správy','read_mail':'Čítanie správy','search_mail':'Vyhľadávanie','folders':'Zoznam priečinkov','send_mail':'Návrh správy','reply_mail':'Návrh odpovede','discard':'Zahodenie návrhu','send_approved':'Schválené odoslanie','smtp_accepted':'SMTP prijal správu','smtp_uncertain':'Neisté doručenie','mfa_enable':'Aktivácia MFA','mfa_disable':'Vypnutie MFA','mfa_setup':'Nastavenie MFA','admin_password':'Nastavenie hesla správcom','admin_reset_mfa':'Obnova účtu správcom'} %}
+{% set labels={'direct_send':'Priame odoslanie cez MCP','direct_reply':'Priama odpoveď cez MCP','register':'Registrácia','login':'Prihlásenie','logout':'Odhlásenie','add':'Pridanie schránky','refresh':'Kontrola schránky','remove':'Odpojenie schránky','profile':'Vytvorenie profilu','revoke':'Zrušenie profilu','oauth_approve':'Povolenie prístupu','mark_read':'Zmena stavu správy','read_mail':'Čítanie správy','search_mail':'Vyhľadávanie','folders':'Zoznam priečinkov','send_mail':'Návrh správy','reply_mail':'Návrh odpovede','discard':'Zahodenie návrhu','send_approved':'Schválené odoslanie','smtp_accepted':'SMTP prijal správu','smtp_uncertain':'Neisté doručenie','mfa_enable':'Aktivácia MFA','mfa_disable':'Vypnutie MFA','mfa_setup':'Nastavenie MFA','admin_password':'Nastavenie hesla správcom','admin_reset_mfa':'Obnova účtu správcom'} %}
 {% for entry in history %}<div class=row><small>{{entry.moment}}</small><span>{{labels.get(entry.event,entry.event)}}</span><span class="{{'badge' if entry.result=='ok' else 'danger'}}">{{'OK' if entry.result=='ok' else 'Chyba'}}</span></div>{% endfor %}
 </details>
 {% endif %}</main></html>

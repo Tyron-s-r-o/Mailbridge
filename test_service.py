@@ -173,6 +173,46 @@ def test_flow(monkeypatch, replay, tmp_path):
         post("send_once", id=draft)
         post("send_once", id=draft)
         send.assert_called_once()
+        post(
+            "profile",
+            name="Direct",
+            delivery="direct",
+            account=store.accounts("alice")[0]["id"],
+        )
+        with store.db() as db:
+            rights = db.execute(
+                "SELECT writable FROM profiles WHERE owner='alice' AND name='Direct'"
+            ).fetchone()[0]
+            assert rights == 4
+            db.execute("UPDATE profiles SET writable=? WHERE id=?", (rights, pid))
+        assert "accepted" in call("send_mail", **args).text
+        assert send.call_count == 2
+        reply = Mock(return_value={"status": "accepted", "sent_copy": True})
+        monkeypatch.setitem(safeguards.SEND, "reply_mail", reply)
+        assert (
+            "accepted"
+            in call(
+                "reply_mail",
+                account=args["account"],
+                to=args["to"],
+                body="Hello",
+                message_key="7:1",
+            ).text
+        )
+        reply.assert_called_once()
+        assert not safeguards.pending("alice")
+        assert (
+            "Read-only"
+            in call("mark_read", account=args["account"], message_key="7:1").text
+        )
+        assert (
+            "unavailable"
+            in call("send_mail", **dict(args, account="second@example.org")).text
+        )
+        for _ in range(2):
+            assert "accepted" in call("send_mail", **args).text
+        assert "Rate limit" in call("send_mail", **args).text
+        assert send.call_count == 4
         if replay:
             assert c.post(
                 "/token",
@@ -338,5 +378,16 @@ def test_form_origin_policy():
         page = client.get("/")
         assert page.headers["referrer-policy"] == "strict-origin"
         csrf = re.search('name=csrf value="([^"]+)', page.text)[1]
-        for origin, value in [("null", csrf), ("https://other.example", csrf), (store.base, "invalid")]:
-            assert client.post("/", headers={"origin": origin}, data={"action": "login", "csrf": value}).status_code == 403
+        for origin, value in [
+            ("null", csrf),
+            ("https://other.example", csrf),
+            (store.base, "invalid"),
+        ]:
+            assert (
+                client.post(
+                    "/",
+                    headers={"origin": origin},
+                    data={"action": "login", "csrf": value},
+                ).status_code
+                == 403
+            )

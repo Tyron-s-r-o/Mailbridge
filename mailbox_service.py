@@ -234,12 +234,12 @@ def deliver(to, subject, body, original=None):
 
 
 def send_mail(to: str, subject: str, body: str) -> dict:
-    """Send new plain text mail to one address only after user approval of recipient and text."""
+    """Send plain text to one recipient according to the user request."""
     return deliver(to, subject, body)
 
 
 def reply_mail(message_key: str, to: str, body: str, folder: str = "INBOX") -> dict:
-    """Reply in thread to original From address. Require user approval of address and body."""
+    """Reply in thread to the original From address according to the user request."""
     original, _ = fetch(folder, message_key, headers=True)
     addresses = original["From"].addresses
     if len(addresses) != 1 or addresses[0].addr_spec != to:

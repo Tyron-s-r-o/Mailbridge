@@ -28,8 +28,8 @@ def reserve(owner, kind):
         c.execute("INSERT INTO usage VALUES(?,?,?)", (owner, kind, now))
 
 
-def queue(p, row, name, args):
-    if name not in SEND or not (p["writable"] & 2):
+def submit(p, row, name, args):
+    if name not in SEND or (p["writable"] & 6) not in (2, 4):
         raise ToolError("Sending disabled")
     to = args["to"]
     address = Address(addr_spec=to)
@@ -45,6 +45,17 @@ def queue(p, row, name, args):
     ):
         raise ToolError("Invalid recipient, subject or body")
     reserve(p["owner"], "send")
+    if p["writable"] & 4:
+        token = mail.account.set(store.decrypt(row["config"]))
+        try:
+            result = SEND[name](**args)
+        finally:
+            mail.account.reset(token)
+        if result["status"] == "accepted":
+            security.log(p["owner"], "smtp_accepted")
+        else:
+            security.log(p["owner"], "smtp_uncertain", "error")
+        return result
     now = int(time.time())
     with store.db() as c:
         c.execute("DELETE FROM drafts WHERE expires<=?", (now,))

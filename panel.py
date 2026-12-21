@@ -107,7 +107,10 @@ def update(login, form):
                     login,
                     name,
                     json.dumps(ids),
-                    int("seen" in form) + 2 * int("send" in form),
+                    int("seen" in form)
+                    | {"off": 0, "draft": 2, "direct": 4}[
+                        form.get("delivery", "draft" if "send" in form else "off")
+                    ],
                 ),
             )
         elif action in ("add", "refresh"):
@@ -321,6 +324,8 @@ async def panel(request):
                             "čítanie a označovanie",
                             "čítanie a návrhy e-mailov",
                             "čítanie, označovanie a návrhy e-mailov",
+                            "čítanie a priame odosielanie bez potvrdenia v Mailbridge",
+                            "čítanie, označovanie a priame odosielanie bez potvrdenia v Mailbridge",
                         ][p["writable"]],
                     )
                 )
