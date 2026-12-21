@@ -6,7 +6,7 @@ services:
     environment:
       DATABASE: /data/mail.sqlite
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${MAILBRIDGE_PORT:-18473}:8000"
     volumes:
       - maildata:/data
     cap_drop: [ALL]
