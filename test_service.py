@@ -331,3 +331,12 @@ def test_mfa_history(monkeypatch, tmp_path):
         assert "Aktivácia MFA" in page.text and secret not in page.text
         assert not security.verify(panel.user("tester"), fresh)
         assert password not in str([dict(r) for r in security.history("tester")])
+
+
+def test_form_origin_policy():
+    with TestClient(server.app, base_url=store.base) as client:
+        page = client.get("/")
+        assert page.headers["referrer-policy"] == "strict-origin"
+        csrf = re.search('name=csrf value="([^"]+)', page.text)[1]
+        for origin, value in [("null", csrf), ("https://other.example", csrf), (store.base, "invalid")]:
+            assert client.post("/", headers={"origin": origin}, data={"action": "login", "csrf": value}).status_code == 403

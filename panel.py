@@ -60,7 +60,7 @@ dummy = s.hasher.hash(s.uid())
 hosts = [h.strip().lower() for h in os.environ["MAIL_HOSTS"].split(",") if h.strip()]
 headers = {
     "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "strict-origin",
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'",
     "X-Content-Type-Options": "nosniff",
 }
