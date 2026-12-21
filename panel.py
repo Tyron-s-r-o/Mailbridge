@@ -367,9 +367,7 @@ async def panel(request):
             rows=rows,
             profiles=profiles,
             pending=session.get("pending"),
-            provider="Claude"
-            if grant and str(grant.redirect_uri) == auth.CLAUDE_CALLBACK
-            else "ChatGPT",
+            provider=auth.provider_for(grant.redirect_uri) if grant else None,
             hosts=hosts,
             endpoint=s.base + "/mcp",
         ),

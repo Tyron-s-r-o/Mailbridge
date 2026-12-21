@@ -23,7 +23,7 @@ import store
 
 
 @pytest.mark.parametrize("replay", [False, True])
-@pytest.mark.parametrize("provider", ["Claude", "ChatGPT"])
+@pytest.mark.parametrize("provider", ["Claude", "ChatGPT", "lokálnu aplikáciu (Codex)"])
 def test_flow(monkeypatch, replay, tmp_path, provider):
     import panel
 
@@ -92,6 +92,8 @@ def test_flow(monkeypatch, replay, tmp_path, provider):
             if provider == "Claude"
             else "https://chatgpt.com/connector_platform_oauth_redirect"
         )
+        if "Codex" in provider:
+            uri = "http://127.0.0.1:53217/callback/XuuuHAzzHOni"
         reg = c.post(
             "/register",
             json=dict(
@@ -415,3 +417,16 @@ def test_form_origin_policy():
                 ).status_code
                 == 403
             )
+
+
+def test_loopback_redirects():
+    from auth import provider_for
+
+    for url in ("http://127.0.0.1/callback", "http://127.0.0.1:45678/callback"):
+        assert "Codex" in provider_for(url)
+    for url in (
+        "http://127.0.0.1.example.org/callback",
+        "http://127.0.0.1:4500/other",
+        "http://127.0.0.1:4500/callback?next=abc",
+    ):
+        assert provider_for(url) is None

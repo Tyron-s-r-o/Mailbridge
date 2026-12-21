@@ -91,6 +91,23 @@ def rotation(token, client, consume=False):
 CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 
 
+def provider_for(uri):
+    url = str(uri)
+    if url == CLAUDE_CALLBACK:
+        return "Claude"
+    if re.fullmatch(
+        r"https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[\w-]+)",
+        url,
+    ):
+        return "ChatGPT"
+    if re.fullmatch(
+        r"http://127\.0\.0\.1(?::[1-9][0-9]{0,4})?/callback(?:/[A-Za-z0-9_-]{1,128})?",
+        url,
+    ):
+        return "lokálnu aplikáciu (Codex)"
+    return None
+
+
 class Pending(AuthorizationParams):
     client_id: str
 
@@ -111,14 +128,13 @@ class MailAuth(OAuthProvider):
 
     async def register_client(self, client_info):
         for url in client_info.redirect_uris:
-            if str(url) != CLAUDE_CALLBACK and not re.fullmatch(
-                r"https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[\w-]+)",
-                str(url),
-            ):
+            if not provider_for(url):
                 raise RegistrationError("invalid_redirect_uri")
         put("client", client_info.client_id, client_info, 365 * 86400)
 
     async def authorize(self, client, params):
+        if not provider_for(params.redirect_uri):
+            raise AuthorizeError("invalid_request")
         if params.resource and params.resource.rstrip("/") != base + "/mcp":
             raise AuthorizeError("invalid_request")
         key = uid()

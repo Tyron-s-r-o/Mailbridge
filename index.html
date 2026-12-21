@@ -59,7 +59,7 @@ small,p{color:#546580}small{display:block;font-size:14px}b,code{overflow-wrap:an
 <label>Šesťmiestny kód<input name=otp inputmode=numeric autocomplete=one-time-code pattern="[0-9]{6}" required></label>
 <button>Aktivovať MFA</button> <a href="/">Zrušiť</a></form></section>
 {% endif %}
-{% if pending %}<section><h1>Povoliť prístup pre {{provider}}?</h1><p>Vyberte profil iba ak ste pripojenie spustili vy. Aplikácia {{provider}} získa prístup k vyžiadaným správam.</p>
+{% if pending %}<section><h1>Povoliť prístup pre {{provider}}?</h1><p>Vyberte profil iba ak ste pripojenie spustili vy. Pripojená aplikácia získa prístup k vyžiadaným správam.</p>
 {% for p in profiles if p.scope %}<form method=post>{{fields('approve',p.id)}}<input type=hidden name=request value="{{pending}}"><button>Povoliť · {{p.name}}</button> {{p.scope}} · {{p.rights}}</form><br>{% else %}<p>Najprv pridajte schránku a vytvorte profil nižšie.</p>{% endfor %}
 <form method=post>{{fields('cancel')}}<button class=quiet>Zamietnuť</button></form></section>{% endif %}
 {% if notice %}<section role=status>{{notice}}</section>{% endif %}
