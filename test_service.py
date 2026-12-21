@@ -125,7 +125,9 @@ def test_flow(monkeypatch, replay, tmp_path, provider):
         assert f"Povoliť prístup pre {provider}?" in page.text, page.text[:300]
         pending = re.search('name=request value="([^"]+)', page.text)[1]
         redirect = post("approve", id=pid, request=pending)
-        code = parse_qs(urlparse(redirect.headers["location"]).query)["code"][0]
+        callback = parse_qs(urlparse(redirect.headers["location"]).query)
+        assert callback["iss"] == [c.get("/.well-known/oauth-authorization-server").json()["issuer"]]
+        code = callback["code"][0]
         grant = dict(
             client_id=client,
             code=code,

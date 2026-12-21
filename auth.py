@@ -1,3 +1,4 @@
+from pydantic import AnyHttpUrl
 import re
 import time
 from hashlib import sha256
@@ -66,7 +67,7 @@ def consent(key, pid, owner):
         90,
     )
     return construct_redirect_uri(
-        str(pending.redirect_uri), code=code, state=pending.state, iss=base
+        str(pending.redirect_uri), code=code, state=pending.state, iss=str(AnyHttpUrl(base))
     )
 
 
