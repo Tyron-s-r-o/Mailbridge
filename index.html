@@ -69,6 +69,7 @@ small,p{color:#546580}small{display:block;font-size:14px}b,code{overflow-wrap:an
 <section>
 <small>Od {{d.address}}</small><b>Komu · <bdi>{{d.args.to}}</bdi></b>
 <p>{% if d.name == "reply_mail" %}Odpoveď · {{d.args.folder|default('INBOX')}} · {{d.args.message_key}}{% else %}Predmet · {{d.args.subject}}{% endif %}</p>
+{% for file in d.args.attachments or [] %}<p>Príloha · <bdi>{{file.filename}}</bdi> · {{file.size|filesizeformat}}</p>{% endfor %}
 <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{{d.args.body}}</pre>
 <div class=row><form method=post>{{fields('discard',d.id)}}<button class=danger>Zahodiť</button></form>
 <form method=post>{{fields('send_once',d.id)}}<button>Potvrdiť a odoslať</button></form></div>
@@ -129,7 +130,7 @@ small,p{color:#546580}small{display:block;font-size:14px}b,code{overflow-wrap:an
 <button>{{'Vypnúť MFA' if mfa else 'Zobraziť QR kód'}}</button></form></details>
 <details><summary>História aktivity</summary>
 <p>Posledných 50 udalostí za 30 dní · čas UTC</p>
-{% set labels={'direct_send':'Priame odoslanie cez MCP','direct_reply':'Priama odpoveď cez MCP','register':'Registrácia','login':'Prihlásenie','logout':'Odhlásenie','add':'Pridanie schránky','refresh':'Kontrola schránky','remove':'Odpojenie schránky','profile':'Vytvorenie profilu','revoke':'Zrušenie profilu','oauth_approve':'Povolenie prístupu','mark_read':'Zmena stavu správy','read_mail':'Čítanie správy','search_mail':'Vyhľadávanie','folders':'Zoznam priečinkov','send_mail':'Návrh správy','reply_mail':'Návrh odpovede','discard':'Zahodenie návrhu','send_approved':'Schválené odoslanie','smtp_accepted':'SMTP prijal správu','smtp_uncertain':'Neisté doručenie','mfa_enable':'Aktivácia MFA','mfa_disable':'Vypnutie MFA','mfa_setup':'Nastavenie MFA','admin_password':'Nastavenie hesla správcom','admin_reset_mfa':'Obnova účtu správcom'} %}
+{% set labels={'read_attachment':'Čítanie prílohy','direct_send':'Priame odoslanie cez MCP','direct_reply':'Priama odpoveď cez MCP','register':'Registrácia','login':'Prihlásenie','logout':'Odhlásenie','add':'Pridanie schránky','refresh':'Kontrola schránky','remove':'Odpojenie schránky','profile':'Vytvorenie profilu','revoke':'Zrušenie profilu','oauth_approve':'Povolenie prístupu','mark_read':'Zmena stavu správy','read_mail':'Čítanie správy','search_mail':'Vyhľadávanie','folders':'Zoznam priečinkov','send_mail':'Návrh správy','reply_mail':'Návrh odpovede','discard':'Zahodenie návrhu','send_approved':'Schválené odoslanie','smtp_accepted':'SMTP prijal správu','smtp_uncertain':'Neisté doručenie','mfa_enable':'Aktivácia MFA','mfa_disable':'Vypnutie MFA','mfa_setup':'Nastavenie MFA','admin_password':'Nastavenie hesla správcom','admin_reset_mfa':'Obnova účtu správcom'} %}
 {% for entry in history %}<div class=row><small>{{entry.moment}}</small><span>{{labels.get(entry.event,entry.event)}}</span><span class="{{'badge' if entry.result=='ok' else 'danger'}}">{{'OK' if entry.result=='ok' else 'Chyba'}}</span></div>{% endfor %}
 </details>
 {% endif %}</main></html>

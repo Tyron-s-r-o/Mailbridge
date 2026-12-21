@@ -126,7 +126,9 @@ def test_flow(monkeypatch, replay, tmp_path, provider):
         pending = re.search('name=request value="([^"]+)', page.text)[1]
         redirect = post("approve", id=pid, request=pending)
         callback = parse_qs(urlparse(redirect.headers["location"]).query)
-        assert callback["iss"] == [c.get("/.well-known/oauth-authorization-server").json()["issuer"]]
+        assert callback["iss"] == [
+            c.get("/.well-known/oauth-authorization-server").json()["issuer"]
+        ]
         code = callback["code"][0]
         grant = dict(
             client_id=client,
@@ -191,9 +193,15 @@ def test_flow(monkeypatch, replay, tmp_path, provider):
         assert "Read-only" in call("send_mail", **args).text
         with store.db() as db:
             db.execute("UPDATE profiles SET writable=2 WHERE id=?", (pid,))
-        response = call("send_mail", **args)
+        msg = invoice_message()
+        monkeypatch.setattr(mail, "fetch", lambda *a, **kw: (msg, ()))
+        src = dict(message_key="7:1", attachment_index=1)
+        result = call("read_attachment", account=args["account"], **src)
+        assert "EUR 42.50" in result.text, result.text
+        response = call("send_mail", attachments=[src], **args)
         assert "NOT sent" in response.text, response.text
         send.assert_not_called()
+        assert "invoice.pdf" in c.get("/").text
         assert "Review me" in c.get("/").text
         draft = safeguards.pending("alice")[0]["id"]
         safeguards.decide("bob", draft, True)
@@ -213,7 +221,10 @@ def test_flow(monkeypatch, replay, tmp_path, provider):
             ).fetchone()[0]
             assert rights == 4
             db.execute("UPDATE profiles SET writable=? WHERE id=?", (rights, pid))
-        assert "accepted" in call("send_mail", **args).text
+        assert send.call_args.kwargs["attachments"][0]["filename"] == "invoice.pdf"
+        upload = dict(filename="suma.csv", content_base64="NDI=")
+        assert "accepted" in call("send_mail", attachments=[upload], **args).text
+        assert send.call_args.kwargs["attachments"][0]["size"] == 2
         assert send.call_count == 2
         reply = Mock(return_value={"status": "accepted", "sent_copy": True})
         monkeypatch.setitem(safeguards.SEND, "reply_mail", reply)
@@ -432,3 +443,78 @@ def test_loopback_redirects():
         "http://127.0.0.1:4500/callback?next=abc",
     ):
         assert provider_for(url) is None
+
+
+def invoice_message():
+    from email.message import EmailMessage
+    from io import BytesIO
+    from pypdf import PdfWriter
+    from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
+
+    pdf = PdfWriter()
+    page = pdf.add_blank_page(400, 500)
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(b"BT /F1 14 Tf 40 400 Td (Invoice 123 - EUR 42.50) Tj ET")
+    page[NameObject("/Contents")] = stream
+    out = BytesIO()
+    pdf.write(out)
+    msg = EmailMessage()
+    msg["From"] = "sender@example.org"
+    msg.set_content("Invoice attached")
+    msg.add_attachment(
+        out.getvalue(), maintype="application", subtype="pdf", filename="invoice.pdf"
+    )
+    return msg
+
+
+def test_attachment_delivery(monkeypatch):
+    from unittest.mock import MagicMock
+    import attachments
+    from fastmcp.exceptions import ToolError
+
+    msg = invoice_message()
+    monkeypatch.setattr(mail, "fetch", lambda *a, **k: (msg, ()))
+    smtp = MagicMock()
+    monkeypatch.setattr(mail, "smtp_connection", lambda: smtp)
+    files = attachments.prepare(
+        [
+            attachments.Reference(message_key="1:2", attachment_index=1),
+            attachments.File(filename="suma.csv", content_base64="NDI="),
+        ],
+        mail.fetch,
+    )
+    token = mail.account.set({"mail_user": "me@example.org"})
+    try:
+        mail.send_mail("client@example.org", "Test", "See attached", files)
+        mail.reply_mail("1:2", "sender@example.org", "See attached", attachments=files)
+        for sent in smtp.sendmail.call_args_list:
+            parsed = mail.message_from_bytes(sent.args[2], policy=mail.policy.default)
+            first, second = parsed.iter_attachments()
+            assert first.get_payload(decode=True) == next(
+                msg.iter_attachments()
+            ).get_payload(decode=True)
+            assert second.get_payload(decode=True) == b"42"
+        with pytest.raises(ToolError):
+            mail.read_attachment("1:2", 0)
+        with pytest.raises(ToolError):
+            attachments.prepare(
+                [attachments.File(filename="../file", content_base64="NDI=")],
+                mail.fetch,
+            )
+        monkeypatch.setattr(attachments, "MAX_BYTES", 1)
+        with pytest.raises(ToolError):
+            attachments.prepare(
+                [attachments.File(filename="file", content_base64="NDI=")], mail.fetch
+            )
+    finally:
+        mail.account.reset(token)

@@ -6,6 +6,7 @@ from email.headerregistry import Address
 from fastmcp.exceptions import ToolError
 
 import mailbox_service as mail
+import attachments
 import security
 import store
 
@@ -45,6 +46,17 @@ def submit(p, row, name, args):
     ):
         raise ToolError("Invalid recipient, subject or body")
     reserve(p["owner"], "send")
+    if args.get("attachments"):
+        token = mail.account.set(store.decrypt(row["config"]))
+        try:
+
+            def fetch(folder, key):
+                reserve(p["owner"], "read")
+                return mail.fetch(folder, key)
+
+            args["attachments"] = attachments.prepare(args["attachments"], fetch)
+        finally:
+            mail.account.reset(token)
     if p["writable"] & 4:
         token = mail.account.set(store.decrypt(row["config"]))
         try:
