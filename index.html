@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="sk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mailbridge · Správa pošty</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#19253e;font:15px/1.5 system-ui}main,nav{max-width:980px;margin:auto;padding:20px}
+header{background:#142443;color:white}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+strong{font-size:19px;letter-spacing:-.6px}svg{vertical-align:middle;margin-right:8px}h1{font-size:30px;letter-spacing:-1px;margin:24px 0 16px}
+section,details{background:white;border:1px solid #dfe4ed;padding:22px;border-radius:14px;margin:12px 0}summary{cursor:pointer;color:#1955b8;font-weight:650}
+input,select,button{padding:10px 14px;border:1px solid #cbd4e4;border-radius:8px;font:inherit;background:white;color:inherit}
+input:not([type=checkbox]),select{display:block;width:100%;margin-top:5px}label{display:block;margin:12px 0;font-weight:500}
+button{background:#205cc9;color:white;font-weight:600;cursor:pointer;border:none}button:hover{filter:brightness(.88)}.quiet{background:#edf2fa;color:#264574}.danger{background:#fff1ef;color:#a03124}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0 20px}
+small,p{color:#546580}small{display:block;font-size:14px}b,code{overflow-wrap:anywhere}code{user-select:all;color:#1859ae}
+.badge{color:#007354;background:#def6ec;padding:4px 9px;border-radius:6px;font-size:13px}.login{max-width:420px;margin:9vh auto}
+</style>
+{% macro fields(action,id='') %}<input type=hidden name=csrf value="{{csrf}}"><input type=hidden name=action value="{{action}}"><input type=hidden name=id value="{{id}}">{% endmacro %}
+<header><nav><strong><svg width="29" height="24" viewBox="0 0 29 24" fill="none" stroke="#7ee8cb" stroke-width="2.5"><rect x="2" y="3" width="25" height="18" rx="4"/><path d="M3 5L14.5 14L26 5"/></svg>Mailbridge</strong>
+{% if who %}<form method=post>{{who.login}} &nbsp; {{fields('logout')}}<button class=quiet>Odhlásiť</button></form>{% endif %}</nav></header>
+<main>
+{% if error %}<section role=alert class=danger>{{error}}</section>{% endif %}
+{% if not who %}
+<section class=login>
+{% if registering %}
+<h1>Vytvoriť účet</h1>
+<form method=post>{{fields('register')}}
+<label>Používateľské meno<input name=login autocomplete=username minlength=3 maxlength=64 required></label>
+<small>3 až 64 znakov bez diakritiky. Začnite písmenom alebo číslicou.</small>
+<label>Heslo<input name=password type=password autocomplete=new-password minlength=14 maxlength=256 required></label>
+<small>Aspoň 14 znakov. Zvoľte iné heslo ako do schránky.</small>
+<label>Zopakujte heslo<input name=confirm type=password autocomplete=new-password minlength=14 maxlength=256 required></label>
+<button>Vytvoriť účet</button></form>
+<p>Máte účet? <a href="/">Prihlásiť sa</a></p>
+{% else %}
+<form method=post>
+<h1>Prihlásenie</h1>{{fields('login')}}
+<label>Používateľ<input name=login autocomplete=username required></label>
+<label>Heslo<input name=password type=password autocomplete=current-password required></label>
+<label>Overovací kód (ak máte zapnuté MFA)<input name=otp inputmode=numeric autocomplete=one-time-code pattern="[0-9]{6}" maxlength=6></label>
+<button>Prihlásiť sa</button></form>
+{% if registration %}<p>Nemáte účet? <a href="/?register">Zaregistrovať sa</a></p>{% endif %}
+{% endif %}
+</section>
+{% else %}
+{% if enrollment %}
+<section><h1>Aktivácia dvojfaktorového overenia</h1>
+<p>Naskenujte QR kód v autentifikačnej aplikácii alebo zadajte kľúč ručne. Kľúč nezdieľajte.</p>
+<img alt="QR kód pre autentifikačnú aplikáciu" src="{{enrollment.qr}}">
+<p><code>{{enrollment.secret}}</code></p>
+<form method=post>{{fields('enable')}}<input type=hidden name=challenge value="{{enrollment.challenge}}">
+<label>Potvrďte heslo účtu<input type=password name=password autocomplete=current-password required></label>
+<label>Šesťmiestny kód<input name=otp inputmode=numeric autocomplete=one-time-code pattern="[0-9]{6}" required></label>
+<button>Aktivovať MFA</button> <a href="/">Zrušiť</a></form></section>
+{% endif %}
+{% if pending %}<section><h1>Povoliť prístup pre ChatGPT?</h1><p>Vyberte profil iba ak ste pripojenie spustili vy. Obsah vyžiadaných správ sa prenesie do ChatGPT.</p>
+{% for p in profiles if p.scope %}<form method=post>{{fields('approve',p.id)}}<input type=hidden name=request value="{{pending}}"><button>Povoliť · {{p.name}}</button> {{p.scope}} · {{p.rights}}</form><br>{% else %}<p>Najprv pridajte schránku a vytvorte profil nižšie.</p>{% endfor %}
+<form method=post>{{fields('cancel')}}<button class=quiet>Zamietnuť</button></form></section>{% endif %}
+{% if notice %}<section role=status>{{notice}}</section>{% endif %}
+{% if drafts %}<h1>Na schválenie</h1>
+<p>Skontrolujte príjemcu aj celý text. Koncept platí 10 minút od vytvorenia.</p>
+{% for d in drafts %}
+<section>
+<small>Od {{d.address}}</small><b>Komu · <bdi>{{d.args.to}}</bdi></b>
+<p>{% if d.name == "reply_mail" %}Odpoveď · {{d.args.folder|default('INBOX')}} · {{d.args.message_key}}{% else %}Predmet · {{d.args.subject}}{% endif %}</p>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{{d.args.body}}</pre>
+<div class=row><form method=post>{{fields('discard',d.id)}}<button class=danger>Zahodiť</button></form>
+<form method=post>{{fields('send_once',d.id)}}<button>Potvrdiť a odoslať</button></form></div>
+</section>{% endfor %}{% endif %}
+<h1>Moje schránky</h1>
+{% for r in rows %}
+<section class=row><div><b>{{r.address}}</b><small>INBOX · {{r.total}} správ · {{r.unread}} neprečítaných</small></div>
+<span class=badge>IMAP + SMTP overené</span><form method=post>{{fields('refresh',r.id)}}<button class=quiet>Obnoviť</button></form>
+<form method=post>{{fields('remove',r.id)}}<details><summary>Odpojiť</summary><p>Správy zostanú na serveri.</p><button class=danger>Potvrdiť odpojenie</button></details></form></section>
+{% endfor %}
+<details {% if not rows %}open{% endif %}><summary>+ Pridať schránku</summary>
+<form method=post>{{fields('add')}}<div class=grid>
+<label>E-mail<input type=email name=mail_user required></label><label>Heslo schránky<input type=password name=password autocomplete=new-password required></label></div>
+<div class=grid>{% for field,title in [('imap_host','IMAP · TLS 993'),('smtp_host','SMTP')] %}<label>{{title}}<select name="{{field}}">{% for h in hosts %}<option {% if h.startswith(field[:4]) %}selected{% endif %}>{{h}}</option>{% endfor %}</select></label>{% endfor %}
+<label>Port SMTP<select name=port><option value=465>465 · TLS</option><option value=587>587 · STARTTLS</option></select></label></div>
+<label>Priečinok na uloženie kópie odoslaných správ (voliteľné)<input name=sent_folder placeholder="Sent"></label>
+<p>Overíme prihlásenie na oba servery bez odoslania správy. Po uložení bude schránka dostupná aj profilom so všetkými účtami.</p><button>Overiť a pridať</button></form></details>
+<h1>MCP pripojenia</h1>
+{% if profiles %}<section>V ChatGPT pridajte MCP s OAuth a pri prihlásení vyberte profil.<p><code>{{endpoint}}</code></p></section>{% endif %}
+{% for p in profiles %}<section class=row><div><b>{{p.name}}</b><small>{{p.scope or 'Bez schránok'}}</small></div><span>{{p.rights}}</span>
+<form method=post>{{fields('revoke',p.id)}}<button class=danger>Zrušiť prístup</button></form></section>{% endfor %}
+{% if rows %}<details {% if not profiles %}open{% endif %}><summary>+ Vytvoriť MCP profil</summary><form method=post>{{fields('profile')}}
+<label>Názov profilu<input name=name required maxlength=60 placeholder="Napr. Objednávky"></label>
+<label><input type=checkbox name=all> Všetky súčasné aj budúce schránky</label><small>Alebo vyberte konkrétne schránky</small>
+{% for r in rows %}<label><input type=checkbox name=account value="{{r.id}}"> {{r.address}}</label>{% endfor %}
+<hr><label><input type=checkbox name=seen> Povoliť označovanie správ</label><label><input type=checkbox name=send> Povoliť návrhy e-mailov. Odoslanie vždy potvrdíte tu.</label><button>Vytvoriť profil</button></form></details>{% endif %}
+<h1>Bezpečnosť</h1>
+<details><summary>Dvojfaktorové overenie · {{'zapnuté' if mfa else 'vypnuté'}}</summary>
+<p>Pri zmene sa odhlásia ostatné webové relácie. Pri strate telefónu kontaktujte správcu.</p>
+<form method=post>{{fields('disable' if mfa else 'setup')}}
+<label>Heslo účtu<input type=password name=password autocomplete=current-password required></label>
+{% if mfa %}<label>Nový kód z aplikácie<input name=otp inputmode=numeric autocomplete=one-time-code pattern="[0-9]{6}" required></label>{% endif %}
+<button>{{'Vypnúť MFA' if mfa else 'Zobraziť QR kód'}}</button></form></details>
+<details><summary>História aktivity</summary>
+<p>Posledných 50 udalostí za 30 dní · čas UTC</p>
+{% set labels={'register':'Registrácia','login':'Prihlásenie','logout':'Odhlásenie','add':'Pridanie schránky','refresh':'Kontrola schránky','remove':'Odpojenie schránky','profile':'Vytvorenie profilu','revoke':'Zrušenie profilu','oauth_approve':'Povolenie prístupu','mark_read':'Zmena stavu správy','read_mail':'Čítanie správy','search_mail':'Vyhľadávanie','folders':'Zoznam priečinkov','send_mail':'Návrh správy','reply_mail':'Návrh odpovede','discard':'Zahodenie návrhu','send_approved':'Schválené odoslanie','smtp_accepted':'SMTP prijal správu','smtp_uncertain':'Neisté doručenie','mfa_enable':'Aktivácia MFA','mfa_disable':'Vypnutie MFA','mfa_setup':'Nastavenie MFA','admin_password':'Nastavenie hesla správcom','admin_reset_mfa':'Obnova účtu správcom'} %}
+{% for entry in history %}<div class=row><small>{{entry.moment}}</small><span>{{labels.get(entry.event,entry.event)}}</span><span class="{{'badge' if entry.result=='ok' else 'danger'}}">{{'OK' if entry.result=='ok' else 'Chyba'}}</span></div>{% endfor %}
+</details>
+{% endif %}</main></html>

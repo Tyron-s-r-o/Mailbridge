@@ -1,0 +1,4 @@
+*
+!*.py
+!*.html
+!requirements.txt
